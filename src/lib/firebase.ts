@@ -1,5 +1,5 @@
 import { initializeApp, type FirebaseApp } from 'firebase/app'
-import { connectAuthEmulator, getAuth, signInAnonymously, type Auth, type User } from 'firebase/auth'
+import { connectAuthEmulator, getAuth, signInAnonymously, signOut, type Auth, type User } from 'firebase/auth'
 import { connectDatabaseEmulator, getDatabase, onValue, ref, type Database } from 'firebase/database'
 
 /** `npm run dev:local` sets this and runs Firebase's emulator — no account needed. */
@@ -51,6 +51,18 @@ export const serverNow = () => Date.now() + serverOffset
 export async function ensureUser(): Promise<User> {
   const { auth } = fb()
   await auth.authStateReady()
-  if (auth.currentUser) return auth.currentUser
+  const user = auth.currentUser
+  if (user) {
+    try {
+      // A saved sign-in can go stale (e.g. the anonymous account was cleaned up). Check it still works.
+      await withTimeout(user.getIdToken(), 8000)
+      return user
+    } catch {
+      await signOut(auth).catch(() => {})
+    }
+  }
   return (await signInAnonymously(auth)).user
 }
+
+const withTimeout = <T,>(p: Promise<T>, ms: number) =>
+  Promise.race([p, new Promise<T>((_, reject) => setTimeout(() => reject(new Error('timeout')), ms))])

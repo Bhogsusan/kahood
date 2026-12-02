@@ -26,6 +26,13 @@
         ".read": "auth != null && root.child('games/' + $pin + '/hostId').val() === auth.uid",
         ".write": "auth != null && (root.child('games/' + $pin + '/hostId').val() === auth.uid || newData.parent().parent().child('games/' + $pin + '/hostId').val() === auth.uid)"
       }
+    },
+    "sharedQuizzes": {
+      "$code": {
+        ".read": "auth != null",
+        ".write": "auth != null && (!data.exists() || data.child('owner').val() === auth.uid) && newData.exists()",
+        ".validate": "$code.matches(/^[A-Z0-9]{6}$/) && newData.hasChildren(['owner', 'quiz', 'createdAt']) && newData.child('owner').val() === auth.uid && newData.child('quiz/title').isString()"
+      }
     }
   }
 }

@@ -50,3 +50,13 @@ export function ranking(game: Game): Ranked[] {
   list.forEach((p, i) => (p.rank = i > 0 && p.score === list[i - 1].score ? list[i - 1].rank : i + 1))
   return list
 }
+
+/** Each player's rank before the latest question's points were added — used to show ↑/↓ movement. */
+export function previousRanks(game: Game): Record<string, number> {
+  const prevScores = Object.fromEntries(
+    Object.entries(game.scores ?? {}).map(([id, s]) => [id, { ...s, score: s.score - s.lastPoints }]),
+  )
+  const out: Record<string, number> = {}
+  for (const p of ranking({ ...game, scores: prevScores })) out[p.id] = p.rank
+  return out
+}

@@ -45,6 +45,10 @@ Host: **Host or create a quiz → Host** on a quiz → share the PIN / QR → **
 
 Players: open the site, enter the PIN and a nickname, and tap answers on their phone.
 
+Move a quiz to another device: **🔗 Share** on the quiz gives a 6-letter code → on the other device **Get by code**.
+
+After a game: **⤓ Results (CSV)** on the podium downloads everyone's answers (opens in Excel / Google Sheets).
+
 Scoring: a correct answer earns 500–1000 points depending on speed, plus +100 per answer in a streak (up to +500).
 
 ## Stack
@@ -58,4 +62,4 @@ Scoring: a correct answer earns 500–1000 points depending on speed, plus +100 
 0. Scaffold & brand ✅
 1. Quiz builder (saved in browser, JSON import/export) ✅
 2. Live game: PIN, lobby, timer, scoring, host & player screens ✅
-3. Polish: animations, sounds, results export, quizzes synced to Firebase
+3. Polish: sounds, animations, podium reveal + confetti, phone vibration, results CSV, share quizzes by code ✅

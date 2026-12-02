@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { serverNow } from '../lib/firebase'
+import { setMuted, useMuted } from '../lib/sound'
 import { ANSWER_KINDS, ANSWER_META, AnswerIcon } from './answers'
 
 /** Seconds left (fractional) for a question that opened at `startedAt` (server ms). */
@@ -38,6 +39,8 @@ export function AnswerTile({
   onClick,
   big,
   disabled,
+  className = '',
+  style,
 }: {
   index: number
   text?: string
@@ -47,6 +50,8 @@ export function AnswerTile({
   onClick?: () => void
   big?: boolean
   disabled?: boolean
+  className?: string
+  style?: React.CSSProperties
 }) {
   const kind = ANSWER_KINDS[index]
   const dim = state === 'wrong'
@@ -56,7 +61,8 @@ export function AnswerTile({
       onClick={onClick}
       disabled={onClick ? disabled : undefined}
       aria-label={onClick ? `${ANSWER_META[kind].label}${text ? `: ${text}` : ''}` : undefined}
-      className={`relative flex items-center gap-3 overflow-hidden rounded-2xl text-left text-white shadow-[0_6px_0_rgba(0,0,0,0.25)] transition ${
+      style={style}
+      className={`${className} relative flex items-center gap-3 overflow-hidden rounded-2xl text-left text-white shadow-[0_6px_0_rgba(0,0,0,0.25)] transition ${
         ANSWER_META[kind].bg
       } ${big ? 'min-h-28 p-4 sm:min-h-36' : 'min-h-20 p-3'} ${dim ? 'opacity-35' : ''} ${
         state === 'correct' ? 'ring-4 ring-white' : ''
@@ -85,5 +91,42 @@ export function FullScreenMessage({ title, children }: { title: string; children
       <h1 className="text-3xl font-extrabold">{title}</h1>
       {children}
     </main>
+  )
+}
+
+/** Animates a number from `from` to `to`. */
+export function useCountUp(to: number, from = 0, ms = 900) {
+  const [v, setV] = useState(from)
+  useEffect(() => {
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return setV(to)
+    let raf = 0
+    const start = performance.now()
+    const step = (now: number) => {
+      const t = Math.min(1, (now - start) / ms)
+      setV(Math.round(from + (to - from) * (1 - Math.pow(1 - t, 3))))
+      if (t < 1) raf = requestAnimationFrame(step)
+    }
+    raf = requestAnimationFrame(step)
+    // Animation frames pause in hidden tabs; make sure the final number always lands.
+    const done = setTimeout(() => setV(to), ms + 50)
+    return () => {
+      cancelAnimationFrame(raf)
+      clearTimeout(done)
+    }
+  }, [to, from, ms])
+  return v
+}
+
+export function MuteButton({ className = '' }: { className?: string }) {
+  const muted = useMuted()
+  return (
+    <button
+      onClick={() => setMuted(!muted)}
+      aria-label={muted ? 'Turn sound on' : 'Turn sound off'}
+      title={muted ? 'Sound off' : 'Sound on'}
+      className={`grid h-9 w-9 place-items-center rounded-xl bg-white/15 text-lg text-white hover:bg-white/25 ${className}`}
+    >
+      {muted ? '🔇' : '🔊'}
+    </button>
   )
 }

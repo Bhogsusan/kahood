@@ -29,3 +29,24 @@ export function TopBar({ children }: { children?: React.ReactNode }) {
     </header>
   )
 }
+
+export function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
+  return (
+    <div
+      className="fixed inset-0 z-40 grid place-items-center bg-black/60 p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-label={title}
+      onClick={(e) => e.target === e.currentTarget && onClose()}
+      onKeyDown={(e) => e.key === 'Escape' && onClose()}
+    >
+      <div className="w-full max-w-sm animate-[kh-pop_0.25s_ease-out] rounded-2xl bg-white p-5 text-night shadow-2xl">
+        <div className="mb-3 flex items-center">
+          <h2 className="flex-1 text-xl font-extrabold">{title}</h2>
+          <button onClick={onClose} aria-label="Close" className="px-2 text-2xl text-night/50 hover:text-night">×</button>
+        </div>
+        {children}
+      </div>
+    </div>
+  )
+}

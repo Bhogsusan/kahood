@@ -3,7 +3,8 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import QRCode from 'qrcode'
 import Logo from '../components/Logo'
 import { Button } from '../components/ui'
-import { AnswerTile, FullScreenMessage, TimerBar, useCountdown } from '../components/game'
+import { AnswerTile, FullScreenMessage, MuteButton, TimerBar, useCountdown, useCountUp } from '../components/game'
+import Confetti from '../components/Confetti'
 import {
   endGame,
   kickPlayer,
@@ -14,7 +15,10 @@ import {
   showIntro,
   useGame,
 } from '../lib/game/api'
-import { ranking } from '../lib/game/scoring'
+import { previousRanks, ranking } from '../lib/game/scoring'
+import { resultsCsv } from '../lib/game/results'
+import { downloadFile } from '../lib/quizStore'
+import { sfx, unlockAudio } from '../lib/sound'
 import { serverNow } from '../lib/firebase'
 import { INTRO_MS, type Game } from '../lib/game/types'
 import type { Quiz } from '../lib/types'
@@ -43,14 +47,15 @@ export default function Host() {
   }
 
   return (
-    <div className="flex min-h-full flex-col">
+    <div className="flex min-h-full flex-col" onPointerDown={unlockAudio}>
       <header className="flex items-center gap-3 bg-crimson px-4 py-2">
         <Logo className="h-8 w-auto text-white" />
         <span className="font-bold text-white/90">PIN {pin}</span>
         {game.status !== 'lobby' && game.current && (
           <span className="font-bold text-white/80">· Question {game.current.index + 1} of {game.total}</span>
         )}
-        <Button variant="ghost" className="ml-auto" onClick={finish}>End game</Button>
+        <MuteButton className="ml-auto" />
+        <Button variant="ghost" onClick={finish}>End game</Button>
       </header>
       <div className="flex flex-1 flex-col">
         {game.status === 'lobby' && <Lobby pin={pin} game={game} quiz={quiz} />}
@@ -58,7 +63,7 @@ export default function Host() {
         {game.status === 'question' && <QuestionView pin={pin} game={game} quiz={quiz} />}
         {game.status === 'reveal' && <Reveal pin={pin} game={game} />}
         {game.status === 'leaderboard' && <Leaderboard pin={pin} game={game} quiz={quiz} />}
-        {game.status === 'podium' && <Podium game={game} onEnd={finish} />}
+        {game.status === 'podium' && <Podium game={game} quiz={quiz} onEnd={finish} />}
       </div>
     </div>
   )
@@ -118,6 +123,13 @@ function Lobby({ pin, game, quiz }: { pin: string; game: Game; quiz: Quiz }) {
   }, [joinUrl])
   const isLocalhost = ['localhost', '127.0.0.1'].includes(location.hostname)
 
+  // a little "pop" each time someone new arrives
+  const count = useRef(players.length)
+  useEffect(() => {
+    if (players.length > count.current) sfx.join()
+    count.current = players.length
+  }, [players.length])
+
   return (
     <div className="flex flex-1 flex-col items-center px-4 py-8">
       <h1 className="text-center text-2xl font-bold text-snow/80">{quiz.title}</h1>
@@ -138,7 +150,15 @@ function Lobby({ pin, game, quiz }: { pin: string; game: Game; quiz: Quiz }) {
 
       <div className="mt-8 flex w-full max-w-4xl items-center justify-between">
         <span className="rounded-xl bg-white/10 px-3 py-1 text-xl font-bold">👥 {players.length}</span>
-        <Button variant="sun" className="px-8 py-3 text-xl" disabled={!players.length} onClick={() => showIntro(pin, quiz, 0)}>
+        <Button
+          variant="sun"
+          className="px-8 py-3 text-xl"
+          disabled={!players.length}
+          onClick={() => {
+            sfx.whoosh()
+            showIntro(pin, quiz, 0)
+          }}
+        >
           Start
         </Button>
       </div>
@@ -146,7 +166,7 @@ function Lobby({ pin, game, quiz }: { pin: string; game: Game; quiz: Quiz }) {
       {!players.length && <p className="mt-10 animate-pulse text-xl font-semibold text-snow/70">Waiting for players…</p>}
       <ul className="mt-6 flex max-w-4xl flex-wrap justify-center gap-3">
         {players.map(([id, p]) => (
-          <li key={id}>
+          <li key={id} className="animate-[kh-pop_0.35s_ease-out]">
             <button
               title="Click to remove"
               onClick={() => confirm(`Remove ${p.name}?`) && kickPlayer(pin, id)}
@@ -163,10 +183,13 @@ function Lobby({ pin, game, quiz }: { pin: string; game: Game; quiz: Quiz }) {
 
 function Intro({ game }: { game: Game }) {
   const cur = game.current!
+  useEffect(() => {
+    if (cur.index > 0) sfx.whoosh()
+  }, [cur.index])
   return (
     <div className="flex flex-1 flex-col items-center justify-center gap-6 px-6 text-center">
-      <p className="text-2xl font-bold text-sun">Question {cur.index + 1} of {game.total}</p>
-      <h1 className="max-w-4xl text-4xl font-extrabold sm:text-6xl">{cur.text}</h1>
+      <p className="animate-[kh-rise_0.4s_ease-out] text-2xl font-bold text-sun">Question {cur.index + 1} of {game.total}</p>
+      <h1 className="max-w-4xl animate-[kh-pop_0.5s_ease-out] text-4xl font-extrabold sm:text-6xl">{cur.text}</h1>
       <div className="h-3 w-64 overflow-hidden rounded-full bg-white/15">
         <div className="h-full origin-left animate-[kh-grow_3.5s_linear_forwards] rounded-full bg-sun" />
       </div>
@@ -179,21 +202,57 @@ function QuestionView({ pin, game, quiz }: { pin: string; game: Game; quiz: Quiz
   const left = useCountdown(cur.startedAt, cur.timeLimit)
   const players = Object.keys(game.players ?? {})
   const answered = Object.keys(game.answers?.[cur.index] ?? {}).filter((id) => game.players?.[id]).length
+  const secs = Math.ceil(left)
+
+  // tick for the last 5 seconds, gong when time runs out
+  const lastSec = useRef(secs)
+  useEffect(() => {
+    if (secs !== lastSec.current && cur.startedAt != null) {
+      if (secs === 0) sfx.gong()
+      else if (secs <= 5) sfx.tick(secs <= 3)
+    }
+    lastSec.current = secs
+  }, [secs, cur.startedAt])
+
   return (
     <div className="flex flex-1 flex-col gap-4 p-4 sm:p-6">
-      <h1 className="rounded-2xl bg-white px-6 py-4 text-center text-3xl font-extrabold text-night shadow-xl sm:text-4xl">{cur.text}</h1>
+      <h1 className="animate-[kh-rise_0.35s_ease-out] rounded-2xl bg-white px-6 py-4 text-center text-3xl font-extrabold text-night shadow-xl sm:text-4xl">
+        {cur.text}
+      </h1>
       <div className="flex flex-1 items-center justify-between gap-4">
-        <div className="grid h-24 w-24 place-items-center rounded-full bg-crimson text-5xl font-extrabold shadow-xl">{Math.ceil(left)}</div>
-        {cur.imageUrl ? <img src={cur.imageUrl} alt="" className="max-h-[32vh] max-w-[50vw] rounded-2xl object-contain" /> : <div />}
+        <div
+          className={`grid h-24 w-24 place-items-center rounded-full text-5xl font-extrabold shadow-xl transition-colors ${
+            secs <= 5 ? 'animate-[kh-pulse_1s_ease-in-out_infinite] bg-crimson' : 'bg-night-soft ring-4 ring-sun'
+          }`}
+        >
+          {secs}
+        </div>
+        {cur.imageUrl ? (
+          <img src={cur.imageUrl} alt="" className="max-h-[32vh] max-w-[50vw] animate-[kh-pop_0.4s_ease-out] rounded-2xl object-contain" />
+        ) : (
+          <div />
+        )}
         <div className="text-center">
-          <div className="text-5xl font-extrabold">{answered}</div>
+          <div key={answered} className="animate-[kh-pop_0.3s_ease-out] text-5xl font-extrabold">{answered}</div>
           <div className="font-bold text-snow/70">of {players.length} answered</div>
           <Button variant="ghost" className="mt-2" onClick={() => revealAnswer(pin, game, quiz)}>Skip</Button>
         </div>
       </div>
       <TimerBar left={left} total={cur.timeLimit} />
       <div className="grid gap-3 sm:grid-cols-2">
-        {cur.answers.map((a, i) => a && <AnswerTile key={i} index={i} text={a} big />)}
+        {cur.answers.map(
+          (a, i) =>
+            a && (
+              <AnswerTile
+                key={i}
+                index={i}
+                text={a}
+                big
+                className="animate-[kh-rise_0.4s_ease-out_both]"
+                style={{ animationDelay: `${i * 90}ms` }}
+              />
+            ),
+        )}
       </div>
     </div>
   )
@@ -204,6 +263,9 @@ function Reveal({ pin, game }: { pin: string; game: Game }) {
   const res = game.results?.[cur.index]
   const max = Math.max(1, ...(res?.counts ?? [0]))
   const last = cur.index + 1 >= game.total
+  const players = Object.keys(game.players ?? {}).length
+  const right = Object.values(game.scores ?? {}).filter((s) => s.lastCorrect).length
+  useEffect(() => sfx.reveal(), [cur.index])
   return (
     <div className="flex flex-1 flex-col gap-4 p-4 sm:p-6">
       <div className="flex items-center gap-4">
@@ -212,30 +274,38 @@ function Reveal({ pin, game }: { pin: string; game: Game }) {
           {last ? 'Results 🏆' : 'Next'}
         </Button>
       </div>
+      <p className="text-center text-xl font-bold text-snow/80">
+        {right} of {players} got it right{players > 0 && right === players ? ' — everyone! 🎉' : ''}
+      </p>
       {cur.imageUrl && <img src={cur.imageUrl} alt="" className="mx-auto max-h-[28vh] rounded-2xl object-contain" />}
       <div className="mt-auto grid gap-3 sm:grid-cols-2">
-        {cur.answers.map(
-          (a, i) =>
-            a && (
-              <AnswerTile
-                key={i}
-                index={i}
-                text={a}
-                big
-                count={res?.counts?.[i] ?? 0}
-                maxCount={max}
-                state={res?.correct?.includes(i) ? 'correct' : 'wrong'}
-              />
-            ),
-        )}
+        {cur.answers.map((a, i) => {
+          if (!a) return null
+          const ok = !!res?.correct?.includes(i)
+          return (
+            <AnswerTile
+              key={i}
+              index={i}
+              text={a}
+              big
+              count={res?.counts?.[i] ?? 0}
+              maxCount={max}
+              state={ok ? 'correct' : 'wrong'}
+              className={ok ? 'animate-[kh-pulse_1.2s_ease-in-out_2]' : ''}
+            />
+          )
+        })}
       </div>
     </div>
   )
 }
 
 function Leaderboard({ pin, game, quiz }: { pin: string; game: Game; quiz: Quiz }) {
-  const top = useMemo(() => ranking(game).slice(0, 5), [game])
+  const ranked = useMemo(() => ranking(game), [game])
+  const before = useMemo(() => previousRanks(game), [game])
+  const top = ranked.slice(0, 5)
   const next = game.current!.index + 1
+  useEffect(() => sfx.swish(), [])
   return (
     <div className="flex flex-1 flex-col items-center gap-6 px-4 py-8">
       <div className="flex w-full max-w-3xl items-center justify-between">
@@ -243,45 +313,86 @@ function Leaderboard({ pin, game, quiz }: { pin: string; game: Game; quiz: Quiz 
         <Button variant="sun" className="px-8 py-3 text-xl" onClick={() => showIntro(pin, quiz, next)}>Next</Button>
       </div>
       <ol className="flex w-full max-w-3xl flex-col gap-3">
-        {top.map((p) => (
-          <li key={p.id} className="flex items-center gap-4 rounded-2xl bg-white px-5 py-3 text-night shadow-lg">
-            <span className="w-8 text-2xl font-extrabold text-night/50">{p.rank}</span>
-            <span className="flex-1 truncate text-2xl font-bold">{p.name}</span>
-            {p.streak >= 2 && <span className="rounded-lg bg-sun/20 px-2 font-bold text-[#B8740A]">🔥 {p.streak}</span>}
-            <span className="text-2xl font-extrabold">{p.score}</span>
-          </li>
+        {top.map((p, i) => (
+          <ScoreRow key={p.id} rank={p.rank} name={p.name} score={p.score} gained={p.lastPoints} streak={p.streak} moved={(before[p.id] ?? p.rank) - p.rank} delay={i * 120} />
         ))}
       </ol>
+      {ranked.length > 5 && <p className="text-snow/60">+ {ranked.length - 5} more players</p>}
     </div>
   )
 }
 
-function Podium({ game, onEnd }: { game: Game; onEnd: () => void }) {
+function ScoreRow(props: { rank: number; name: string; score: number; gained: number; streak: number; moved: number; delay: number }) {
+  const shown = useCountUp(props.score, props.score - props.gained, 1000)
+  return (
+    <li
+      className="flex animate-[kh-slide_0.45s_ease-out_both] items-center gap-4 rounded-2xl bg-white px-5 py-3 text-night shadow-lg"
+      style={{ animationDelay: `${props.delay}ms` }}
+    >
+      <span className="w-8 text-2xl font-extrabold text-night/50">{props.rank}</span>
+      <span className="flex-1 truncate text-2xl font-bold">{props.name}</span>
+      {props.moved > 0 && <span className="font-bold text-[#13854B]" aria-label={`up ${props.moved}`}>▲{props.moved}</span>}
+      {props.moved < 0 && <span className="font-bold text-crimson" aria-label={`down ${-props.moved}`}>▼{-props.moved}</span>}
+      {props.streak >= 2 && <span className="rounded-lg bg-sun/20 px-2 font-bold text-[#B8740A]">🔥 {props.streak}</span>}
+      {props.gained > 0 && <span className="text-sm font-bold text-night/50">+{props.gained}</span>}
+      <span className="w-20 text-right text-2xl font-extrabold tabular-nums">{shown}</span>
+    </li>
+  )
+}
+
+function Podium({ game, quiz, onEnd }: { game: Game; quiz: Quiz; onEnd: () => void }) {
   const ranked = ranking(game)
   const [first, second, third] = ranked
+  // Reveal 3rd, then 2nd, then a drum roll and the winner.
+  const [stage, setStage] = useState(0)
+  useEffect(() => {
+    const ts = [
+      setTimeout(() => setStage(1), 600),
+      setTimeout(() => setStage(2), 1900),
+      setTimeout(() => {
+        setStage(3)
+        sfx.drumroll(1.6)
+      }, 3000),
+      setTimeout(() => {
+        setStage(4)
+        sfx.fanfare()
+      }, 4700),
+    ]
+    return () => ts.forEach(clearTimeout)
+  }, [])
+
   const spots = [
-    { p: second, h: 'h-40', medal: '🥈', color: 'bg-[#C9CED8]' },
-    { p: first, h: 'h-56', medal: '🥇', color: 'bg-sun' },
-    { p: third, h: 'h-28', medal: '🥉', color: 'bg-[#D08A4E]' },
+    { p: second, show: stage >= 2, h: 'h-40', medal: '🥈', color: 'bg-[#C9CED8]' },
+    { p: first, show: stage >= 4, h: 'h-56', medal: '🥇', color: 'bg-sun' },
+    { p: third, show: stage >= 1, h: 'h-28', medal: '🥉', color: 'bg-[#D08A4E]' },
   ]
+  const download = () => {
+    const date = new Date().toISOString().slice(0, 10)
+    downloadFile(`kahood-${quiz.title.replace(/[^\w]+/g, '-')}-${date}.csv`, resultsCsv(game, quiz), 'text/csv;charset=utf-8')
+  }
   return (
     <div className="flex flex-1 flex-col items-center justify-end gap-6 px-4 pt-8">
+      {stage >= 4 && <Confetti />}
       <h1 className="text-4xl font-extrabold">{game.title}</h1>
+      <p className="h-8 text-xl font-bold text-sun">{stage === 3 ? 'And the winner is…' : ''}</p>
       <div className="flex w-full max-w-3xl items-end justify-center gap-3">
-        {spots.map(({ p, h, medal, color }, i) => (
+        {spots.map(({ p, show, h, medal, color }, i) => (
           <div key={i} className="flex flex-1 flex-col items-center gap-2">
-            {p && (
-              <>
-                <span className="text-5xl">{medal}</span>
-                <span className="max-w-full truncate text-2xl font-extrabold">{p.name}</span>
-                <span className="font-bold text-snow/70">{p.score} pts</span>
-              </>
-            )}
-            <div className={`${h} w-full rounded-t-2xl ${p ? color : 'bg-white/10'} shadow-xl`} />
+            <div className={`flex flex-col items-center gap-1 transition-all duration-500 ${p && show ? 'translate-y-0 opacity-100' : 'translate-y-6 opacity-0'}`}>
+              {p && (
+                <>
+                  <span className="text-5xl">{medal}</span>
+                  <span className="max-w-full truncate text-2xl font-extrabold">{p.name}</span>
+                  <span className="font-bold text-snow/70">{p.score} pts</span>
+                </>
+              )}
+            </div>
+            <div className={`${h} w-full origin-bottom animate-[kh-grow-up_0.6s_ease-out_both] rounded-t-2xl ${p ? color : 'bg-white/10'} shadow-xl`} />
           </div>
         ))}
       </div>
-      <div className="mb-8 flex gap-3">
+      <div className="mb-8 flex flex-wrap justify-center gap-3">
+        <Button variant="ghost" onClick={download}>⤓ Results (CSV)</Button>
         <Link to="/quizzes"><Button variant="ghost">Back to quizzes</Button></Link>
         <Button onClick={onEnd}>End game</Button>
       </div>

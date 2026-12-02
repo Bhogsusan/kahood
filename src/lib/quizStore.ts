@@ -100,7 +100,11 @@ function isQuiz(x: unknown): x is Quiz {
 }
 
 export function downloadJson(filename: string, data: unknown) {
-  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
+  downloadFile(filename, JSON.stringify(data, null, 2), 'application/json')
+}
+
+export function downloadFile(filename: string, content: string, type: string) {
+  const blob = new Blob([content], { type })
   const url = URL.createObjectURL(blob)
   const a = Object.assign(document.createElement('a'), { href: url, download: filename })
   a.click()

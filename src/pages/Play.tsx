@@ -1,6 +1,8 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link, Navigate, useParams } from 'react-router-dom'
-import { AnswerTile, FullScreenMessage, TimerBar, useCountdown } from '../components/game'
+import { AnswerTile, FullScreenMessage, TimerBar, useCountdown, useCountUp } from '../components/game'
+import Confetti from '../components/Confetti'
+import { vibrate } from '../lib/sound'
 import { submitAnswer, useGame } from '../lib/game/api'
 import { ranking } from '../lib/game/scoring'
 import type { Game } from '../lib/game/types'
@@ -101,7 +103,18 @@ function Answering({ pin, uid, game }: { pin: string; uid: string; game: Game })
       <div className={`grid flex-1 gap-3 ${cur.answers.length > 2 ? 'grid-cols-2' : 'grid-cols-1'}`}>
         {cur.answers.map((a, i) =>
           a ? (
-            <AnswerTile key={i} index={i} text={a} onClick={() => pick(i)} disabled={left <= 0} />
+            <AnswerTile
+              key={i}
+              index={i}
+              text={a}
+              onClick={() => {
+                vibrate(15)
+                pick(i)
+              }}
+              disabled={left <= 0}
+              className="animate-[kh-pop_0.3s_ease-out_both]"
+              style={{ animationDelay: `${i * 60}ms` }}
+            />
           ) : (
             <div key={i} />
           ),
@@ -115,12 +128,17 @@ function Feedback({ uid, game }: { uid: string; game: Game }) {
   const s = game.scores?.[uid]
   const rank = useMemo(() => ranking(game).find((p) => p.id === uid)?.rank, [game, uid])
   const ok = !!s?.lastCorrect
+  const gained = useCountUp(ok ? s!.lastPoints : 0, 0, 800)
+  useEffect(() => {
+    vibrate(ok ? 80 : [120, 80, 120])
+  }, [ok])
   return (
     <div className={`flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center ${ok ? 'bg-[#13854B]' : 'bg-crimson-dark'}`}>
       <p className="animate-[kh-pop_0.4s_ease-out] text-6xl">{ok ? '✓' : s?.answered ? '✕' : '⏱'}</p>
-      <p className="text-4xl font-extrabold">{ok ? 'Correct!' : s?.answered ? 'Not this time' : "Time's up"}</p>
-      {ok && <p className="rounded-xl bg-white/20 px-4 py-1 text-2xl font-bold">+{s!.lastPoints}</p>}
-      {ok && s!.streak >= 2 && <p className="text-xl font-bold">🔥 Streak {s!.streak}</p>}
+      <p className="animate-[kh-rise_0.4s_ease-out] text-4xl font-extrabold">{ok ? 'Correct!' : s?.answered ? 'Not this time' : "Time's up"}</p>
+      {ok && <p className="rounded-xl bg-white/20 px-4 py-1 text-2xl font-bold tabular-nums">+{gained}</p>}
+      {ok && s!.streak >= 2 && <p className="animate-[kh-pop_0.4s_ease-out_0.5s_both] text-xl font-bold">🔥 Streak {s!.streak}</p>}
+      {!ok && <p className="text-white/85">{s?.answered ? 'Shake it off — next one!' : 'Be quicker next time!'}</p>}
       {rank && <p className="text-lg text-white/85">You're in {ordinal(rank)} place</p>}
     </div>
   )
@@ -144,9 +162,14 @@ function Standing({ uid, game }: { uid: string; game: Game }) {
 function Final({ uid, game }: { uid: string; game: Game }) {
   const me = useMemo(() => ranking(game).find((p) => p.id === uid), [game, uid])
   const medal = me?.rank === 1 ? '🥇' : me?.rank === 2 ? '🥈' : me?.rank === 3 ? '🥉' : '🎉'
+  const podium = !!me && me.rank <= 3
+  useEffect(() => {
+    if (podium) vibrate([60, 40, 60, 40, 200])
+  }, [podium])
   return (
     <Center>
-      <p className="text-7xl">{medal}</p>
+      {podium && <Confetti seconds={4} />}
+      <p className="animate-[kh-pop_0.6s_ease-out] text-7xl">{medal}</p>
       <p className="text-4xl font-extrabold">{me ? ordinal(me.rank) : ''} place</p>
       <p className="text-xl font-bold">{me?.score ?? 0} points</p>
       <Link to="/" className="mt-4 underline">Play again</Link>

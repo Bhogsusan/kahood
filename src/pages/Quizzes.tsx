@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Button, TopBar } from '../components/ui'
+import { Button, Modal, TopBar } from '../components/ui'
+import { importSharedQuiz, shareQuiz } from '../lib/quizShare'
 import { isFirebaseConfigured } from '../lib/firebase'
 import { createGame, endGame, findActiveHostedGame } from '../lib/game/api'
 import type { Quiz } from '../lib/types'
@@ -26,6 +27,36 @@ export default function Quizzes() {
     }
   }
 
+  // share-by-code
+  const [shared, setShared] = useState<{ title: string; code?: string; error?: string } | null>(null)
+  const share = async (q: Quiz) => {
+    setShared({ title: q.title })
+    try {
+      setShared({ title: q.title, code: await shareQuiz(q) })
+    } catch (e) {
+      setShared({ title: q.title, error: (e as Error).message })
+    }
+  }
+  const [getting, setGetting] = useState(false)
+  const [code, setCode] = useState('')
+  const [getMsg, setGetMsg] = useState('')
+  const [busy, setBusy] = useState(false)
+  const getByCode = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setBusy(true)
+    setGetMsg('')
+    try {
+      const title = await importSharedQuiz(code)
+      setGetting(false)
+      setCode('')
+      alert(`Added "${title}" to your quizzes.`)
+    } catch (err) {
+      setGetMsg((err as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const create = () => navigate(`/quizzes/${quizStore.save(newQuiz()).id}`)
 
   const onImport = async (file: File) => {
@@ -40,6 +71,9 @@ export default function Quizzes() {
   return (
     <div className="min-h-full">
       <TopBar>
+        {isFirebaseConfigured && (
+          <Button variant="ghost" onClick={() => setGetting(true)}>Get by code</Button>
+        )}
         <Button variant="ghost" onClick={() => fileRef.current?.click()}>Import</Button>
         <Button variant="ghost" disabled={!quizzes.length} onClick={() => downloadJson('kahood-quizzes.json', quizzes)}>
           Export all
@@ -111,6 +145,9 @@ export default function Quizzes() {
                     {hosting === q.id ? 'Starting…' : 'Host'}
                   </Button>
                   <Button variant="ghost" onClick={() => navigate(`/quizzes/${q.id}`)}>Edit</Button>
+                  {isFirebaseConfigured && (
+                    <Button variant="ghost" onClick={() => share(q)} aria-label="Share with a code" title="Share with a code">🔗</Button>
+                  )}
                   <Button variant="ghost" onClick={() => quizStore.duplicate(q.id)} aria-label="Duplicate">⧉</Button>
                   <Button variant="ghost" onClick={() => downloadJson(`${slug(q.title)}.json`, q)} aria-label="Export">⤓</Button>
                   <Button
@@ -125,6 +162,48 @@ export default function Quizzes() {
             )
           })}
         </ul>
+        {shared && (
+          <Modal title="Share quiz" onClose={() => setShared(null)}>
+            <p className="text-night/70">"{shared.title}"</p>
+            {shared.error ? (
+              <p className="mt-3 font-semibold text-crimson">Couldn't share: {shared.error}</p>
+            ) : shared.code ? (
+              <>
+                <p className="mt-4 text-center text-5xl font-extrabold tracking-[0.2em]">{shared.code}</p>
+                <p className="mt-3 text-sm text-night/70">
+                  On the other device, open Kahood → My quizzes → <b>Get by code</b> and type this code. Sharing again later updates the same code.
+                </p>
+                <button
+                  className="mt-4 w-full rounded-xl bg-night py-2 font-bold text-white"
+                  onClick={() => navigator.clipboard?.writeText(shared.code!)}
+                >
+                  Copy code
+                </button>
+              </>
+            ) : (
+              <p className="mt-4 animate-pulse text-center font-semibold">Creating code…</p>
+            )}
+          </Modal>
+        )}
+        {getting && (
+          <Modal title="Get a quiz by code" onClose={() => setGetting(false)}>
+            <form onSubmit={getByCode}>
+              <input
+                autoFocus
+                value={code}
+                onChange={(e) => setCode(e.target.value.toUpperCase())}
+                maxLength={8}
+                placeholder="e.g. K7MP2Q"
+                aria-label="Share code"
+                className="w-full rounded-xl border-2 border-night/15 px-4 py-3 text-center text-3xl font-extrabold tracking-[0.2em] outline-none placeholder:text-xl placeholder:tracking-normal focus:border-crimson"
+              />
+              {getMsg && <p className="mt-2 text-center font-semibold text-crimson">{getMsg}</p>}
+              <button disabled={busy || code.trim().length < 6} className="mt-3 w-full rounded-xl bg-crimson py-3 text-lg font-bold text-white disabled:opacity-40">
+                {busy ? 'Getting…' : 'Add to my quizzes'}
+              </button>
+            </form>
+          </Modal>
+        )}
       </main>
     </div>
   )
