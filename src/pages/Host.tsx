@@ -18,7 +18,7 @@ import {
 import { previousRanks, ranking } from '../lib/game/scoring'
 import { resultsCsv } from '../lib/game/results'
 import { downloadFile } from '../lib/quizStore'
-import { sfx, unlockAudio } from '../lib/sound'
+import { playMusic, sfx, unlockAudio } from '../lib/sound'
 import { serverNow } from '../lib/firebase'
 import { INTRO_MS, type Game } from '../lib/game/types'
 import type { Quiz } from '../lib/types'
@@ -34,6 +34,13 @@ export default function Host() {
   }, [pin])
 
   useHostEngine(pin, game, quiz ?? undefined)
+
+  // Background music: upbeat while people join, tense while answering, quiet otherwise.
+  const status = game?.status
+  useEffect(() => {
+    playMusic(status === 'lobby' ? 'lobby' : status === 'question' ? 'question' : null)
+  }, [status])
+  useEffect(() => () => playMusic(null), [])
 
   if (loading || quiz === undefined) return <FullScreenMessage title="Loading…" />
   if (error) return <FullScreenMessage title="Couldn't connect">{error}</FullScreenMessage>
