@@ -1,0 +1,35 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Baloo 2", ui-rounded, system-ui, sans-serif;
+
+  /* Brand — from the कhood logo */
+  --color-crimson: #E11D2A;
+  --color-crimson-dark: #B3121E;
+  --color-sun: #F7A21B;
+  --color-night: #141B3A;
+  --color-night-soft: #222B55;
+  --color-snow: #FFF8F0;
+
+  /* Answer tiles: Mountain, Sun, Moon, Khukuri */
+  --color-ans-mountain: #E11D2A;
+  --color-ans-sun: #E8890C;
+  --color-ans-moon: #0E8C8C;
+  --color-ans-khukuri: #2E3A87;
+}
+
+html, body, #root { height: 100%; }
+body {
+  margin: 0;
+  background: var(--color-night);
+  color: var(--color-snow);
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Logo strokes */
+.kh-logo .st { fill: none; stroke: currentColor; stroke-width: 24; }
+.kh-logo .ink { fill: currentColor; }
+.kh-logo .ridge { stroke: currentColor; stroke-width: 16; stroke-linejoin: miter; }
+
+@keyframes kh-grow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@keyframes kh-pop { 0% { transform: scale(0.6); opacity: 0; } 70% { transform: scale(1.08); opacity: 1; } 100% { transform: scale(1); } }

@@ -1,0 +1,31 @@
+{
+  "rules": {
+    "games": {
+      "$pin": {
+        ".read": "auth != null",
+        ".write": "auth != null && ((!data.exists() && newData.child('hostId').val() === auth.uid) || data.child('hostId').val() === auth.uid)",
+        ".validate": "$pin.matches(/^[0-9]{6}$/)",
+        "players": {
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid && newData.exists() && root.child('games/' + $pin + '/hostId').exists() && !root.child('games/' + $pin + '/kicked/' + $uid).exists()",
+            ".validate": "newData.hasChildren(['name', 'joinedAt']) && newData.child('name').isString() && newData.child('name').val().length >= 1 && newData.child('name').val().length <= 20"
+          }
+        },
+        "answers": {
+          "$q": {
+            "$uid": {
+              ".write": "auth != null && auth.uid === $uid && !data.exists() && root.child('games/' + $pin + '/status').val() === 'question' && ('' + root.child('games/' + $pin + '/current/index').val()) === $q && root.child('games/' + $pin + '/players/' + $uid).exists()",
+              ".validate": "newData.hasChildren(['choice', 'at']) && newData.child('choice').isNumber() && newData.child('at').val() === now"
+            }
+          }
+        }
+      }
+    },
+    "secrets": {
+      "$pin": {
+        ".read": "auth != null && root.child('games/' + $pin + '/hostId').val() === auth.uid",
+        ".write": "auth != null && (root.child('games/' + $pin + '/hostId').val() === auth.uid || newData.parent().parent().child('games/' + $pin + '/hostId').val() === auth.uid)"
+      }
+    }
+  }
+}

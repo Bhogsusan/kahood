@@ -1,0 +1,89 @@
+import { useEffect, useState } from 'react'
+import { serverNow } from '../lib/firebase'
+import { ANSWER_KINDS, ANSWER_META, AnswerIcon } from './answers'
+
+/** Seconds left (fractional) for a question that opened at `startedAt` (server ms). */
+export function useCountdown(startedAt: number | undefined, limitSec: number) {
+  const calc = () => (startedAt == null ? limitSec : Math.max(0, limitSec - (serverNow() - startedAt) / 1000))
+  const [left, setLeft] = useState(calc)
+  useEffect(() => {
+    setLeft(calc())
+    if (startedAt == null) return
+    const t = setInterval(() => setLeft(calc()), 100)
+    return () => clearInterval(t)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [startedAt, limitSec])
+  return left
+}
+
+export function TimerBar({ left, total }: { left: number; total: number }) {
+  return (
+    <div className="h-3 w-full overflow-hidden rounded-full bg-white/15">
+      <div
+        className={`h-full rounded-full transition-[width] duration-100 ease-linear ${left / total < 0.25 ? 'bg-crimson' : 'bg-sun'}`}
+        style={{ width: `${(left / total) * 100}%` }}
+      />
+    </div>
+  )
+}
+
+export type TileState = 'normal' | 'correct' | 'wrong' | 'picked'
+
+export function AnswerTile({
+  index,
+  text,
+  state = 'normal',
+  count,
+  maxCount,
+  onClick,
+  big,
+  disabled,
+}: {
+  index: number
+  text?: string
+  state?: TileState
+  count?: number
+  maxCount?: number
+  onClick?: () => void
+  big?: boolean
+  disabled?: boolean
+}) {
+  const kind = ANSWER_KINDS[index]
+  const dim = state === 'wrong'
+  const Tag = onClick ? 'button' : 'div'
+  return (
+    <Tag
+      onClick={onClick}
+      disabled={onClick ? disabled : undefined}
+      aria-label={onClick ? `${ANSWER_META[kind].label}${text ? `: ${text}` : ''}` : undefined}
+      className={`relative flex items-center gap-3 overflow-hidden rounded-2xl text-left text-white shadow-[0_6px_0_rgba(0,0,0,0.25)] transition ${
+        ANSWER_META[kind].bg
+      } ${big ? 'min-h-28 p-4 sm:min-h-36' : 'min-h-20 p-3'} ${dim ? 'opacity-35' : ''} ${
+        state === 'correct' ? 'ring-4 ring-white' : ''
+      } ${state === 'picked' ? 'ring-4 ring-sun' : ''} ${onClick ? 'active:translate-y-1 active:shadow-none' : ''}`}
+    >
+      <AnswerIcon kind={kind} className={`${big ? 'h-14 w-14' : 'h-10 w-10'} shrink-0`} />
+      {text && <span className={`flex-1 font-bold ${big ? 'text-2xl sm:text-3xl' : 'text-xl'}`}>{text}</span>}
+      {count != null && (
+        <span className="ml-auto flex items-end gap-2">
+          <span
+            className="w-3 rounded bg-white/70"
+            style={{ height: `${maxCount ? 8 + (count / maxCount) * 48 : 8}px` }}
+            aria-hidden
+          />
+          <span className="text-2xl font-extrabold">{count}</span>
+        </span>
+      )}
+      {state === 'correct' && <span className="absolute right-3 top-2 text-2xl font-black" aria-label="correct">✓</span>}
+    </Tag>
+  )
+}
+
+export function FullScreenMessage({ title, children }: { title: string; children?: React.ReactNode }) {
+  return (
+    <main className="flex min-h-full flex-col items-center justify-center gap-4 bg-crimson p-6 text-center text-white">
+      <h1 className="text-3xl font-extrabold">{title}</h1>
+      {children}
+    </main>
+  )
+}
