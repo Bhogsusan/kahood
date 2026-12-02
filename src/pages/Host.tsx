@@ -123,7 +123,9 @@ function Lobby({ pin, game, quiz }: { pin: string; game: Game; quiz: Quiz }) {
       <h1 className="text-center text-2xl font-bold text-snow/80">{quiz.title}</h1>
       <div className="mt-4 flex flex-col items-center gap-6 sm:flex-row">
         <div className="rounded-3xl bg-white px-8 py-5 text-center text-night shadow-2xl">
-          <p className="font-bold text-night/60">Join at <span className="text-crimson">{location.host}</span> with Game PIN</p>
+          <p className="font-bold text-night/60">
+            Join at <span className="text-crimson">{(location.host + location.pathname).replace(/\/$/, '')}</span> with Game PIN
+          </p>
           <p className="text-6xl font-extrabold tracking-[0.15em] sm:text-7xl">{pin}</p>
         </div>
         {qr && <img src={qr} alt="QR code to join" className="h-40 w-40 rounded-2xl bg-white p-2 shadow-2xl" />}
