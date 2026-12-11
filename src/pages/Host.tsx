@@ -211,11 +211,11 @@ function QuestionView({ pin, game, quiz }: { pin: string; game: Game; quiz: Quiz
   const answered = Object.keys(game.answers?.[cur.index] ?? {}).filter((id) => game.players?.[id]).length
   const secs = Math.ceil(left)
 
-  // tick for the last 5 seconds, gong when time runs out
+  // tick for the last 5 seconds, a stab when time runs out
   const lastSec = useRef(secs)
   useEffect(() => {
     if (secs !== lastSec.current && cur.startedAt != null) {
-      if (secs === 0) sfx.gong()
+      if (secs === 0) sfx.timeUp()
       else if (secs <= 5) sfx.tick(secs <= 3)
     }
     lastSec.current = secs
@@ -354,8 +354,14 @@ function Podium({ game, quiz, onEnd }: { game: Game; quiz: Quiz; onEnd: () => vo
   const [stage, setStage] = useState(0)
   useEffect(() => {
     const ts = [
-      setTimeout(() => setStage(1), 600),
-      setTimeout(() => setStage(2), 1900),
+      setTimeout(() => {
+        setStage(1)
+        sfx.placeHit()
+      }, 600),
+      setTimeout(() => {
+        setStage(2)
+        sfx.placeHit(true)
+      }, 1900),
       setTimeout(() => {
         setStage(3)
         sfx.drumroll(1.6)
@@ -364,8 +370,13 @@ function Podium({ game, quiz, onEnd }: { game: Game; quiz: Quiz; onEnd: () => vo
         setStage(4)
         sfx.fanfare()
       }, 4700),
+      // victory music keeps playing on the final screen
+      setTimeout(() => playMusic('podium'), 6800),
     ]
-    return () => ts.forEach(clearTimeout)
+    return () => {
+      ts.forEach(clearTimeout)
+      playMusic(null)
+    }
   }, [])
 
   const spots = [

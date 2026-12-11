@@ -117,11 +117,14 @@ export const sfx = {
   tick(urgent = false) {
     tone(urgent ? 1400 : 1000, 0, 0.05, { type: 'square', vol: 0.06 })
   },
-  /** time is up — a small gong */
-  gong() {
-    tone(110, 0, 1.6, { type: 'sine', vol: 0.35 })
-    tone(220.5, 0, 1.2, { type: 'sine', vol: 0.12 })
-    tone(331, 0, 0.8, { type: 'sine', vol: 0.06 })
+  /** time is up — a punchy game-show stab: "ba-DAMM" with a crash */
+  timeUp() {
+    const chord = [N.C4, N.E4, N.G4, N.C5]
+    chord.forEach((f) => tone(f, 0, 0.12, { type: 'sawtooth', vol: 0.07 }))
+    chord.forEach((f) => tone(f * 0.944, 0.16, 0.9, { type: 'sawtooth', vol: 0.08, glideTo: f * 0.84 }))
+    tone(65.4, 0.16, 0.7, { type: 'sine', vol: 0.5, glideTo: 40 })
+    noise(0.16, 0.9, 0.18, 5000, 'highpass')
+    noise(0.16, 0.25, 0.25, 200, 'lowpass')
   },
   /** correct answer revealed */
   reveal() {
@@ -131,21 +134,41 @@ export const sfx = {
   swish() {
     noise(0, 0.25, 0.08, 2500)
   },
-  /** podium drum roll */
-  drumroll(seconds = 1.6) {
-    for (let t = 0; t < seconds; t += 0.06) noise(t, 0.05, 0.05 + (t / seconds) * 0.1, 300)
+  /** podium: a place is revealed (3rd, 2nd) — a deep boom with a bright chord */
+  placeHit(high = false) {
+    tone(150, 0, 0.35, { type: 'sine', vol: 0.8, glideTo: 45 })
+    noise(0, 0.2, 0.25, 180, 'lowpass')
+    noise(0, 0.5, 0.08, 6000, 'highpass')
+    const chord = high ? [N.D4, N.G4, N.D5] : [N.C4, N.E4, N.A4]
+    chord.forEach((f) => tone(f, 0, 0.5, { type: 'square', vol: 0.05 }))
   },
-  /** podium winner */
+  /** podium drum roll — a snare roll that speeds up and swells */
+  drumroll(seconds = 1.6) {
+    let t = 0
+    while (t < seconds) {
+      const p = t / seconds
+      noise(t, 0.06, 0.06 + p * 0.2, 1800, 'bandpass')
+      t += 0.09 - p * 0.05
+    }
+    tone(55, 0, seconds, { type: 'sine', vol: 0.15, glideTo: 110 })
+  },
+  /** podium winner — cymbal crash, timpani hits and a big triumphant chord */
   fanfare() {
-    const seq: [number, number, number][] = [
-      [N.G4, 0, 0.18], [N.C5, 0.18, 0.18], [N.E5, 0.36, 0.18], [N.G5, 0.54, 0.5],
-      [N.E5, 0.9, 0.15], [N.G5, 1.05, 0.9],
-    ]
-    seq.forEach(([f, s, d]) => {
-      tone(f, s, d, { type: 'triangle', vol: 0.22 })
-      tone(f / 2, s, d, { type: 'sine', vol: 0.12 })
+    noise(0, 2.2, 0.3, 4500, 'highpass')
+    ;[0, 0.12].forEach((s) => {
+      tone(98, s, 0.5, { type: 'sine', vol: 0.8, glideTo: 60 })
+      noise(s, 0.25, 0.3, 200, 'lowpass')
     })
-    ;[N.C4, N.E4, N.G4].forEach((f) => tone(f, 1.05, 1.2, { type: 'sine', vol: 0.08 }))
+    const seq: [number, number, number][] = [
+      [N.G4, 0, 0.1], [N.G4, 0.12, 0.1], [N.C5, 0.24, 0.16], [N.E5, 0.42, 0.16], [N.G5, 0.6, 1.4],
+    ]
+    seq.forEach(([f, s0, d]) => {
+      tone(f, s0, d, { type: 'sawtooth', vol: 0.07 })
+      tone(f, s0, d, { type: 'triangle', vol: 0.18 })
+    })
+    ;[N.C4, N.E4, N.G4, N.C5].forEach((f) => tone(f, 0.6, 1.6, { type: 'square', vol: 0.035 }))
+    tone(65.4, 0.6, 1.6, { type: 'triangle', vol: 0.4 })
+    noise(0.6, 1.8, 0.2, 4500, 'highpass')
   },
 }
 
@@ -269,7 +292,35 @@ const question: Song = {
   },
 }
 
-const SONGS = { lobby, question }
+// Podium: a bright victory groove in C major, I–IV–V–I with a celebratory hook.
+const P_CHORDS = [
+  { root: 36, triad: [64, 67, 72] }, // C
+  { root: 41, triad: [65, 69, 72] }, // F
+  { root: 43, triad: [67, 71, 74] }, // G
+  { root: 36, triad: [64, 67, 72] }, // C
+]
+const P_HOOK: [number, number, number][][] = [
+  [[0, 79, 2], [2, 79, 1], [3, 81, 1], [4, 79, 2], [6, 76, 2], [8, 72, 4], [12, 76, 2], [14, 79, 2]],
+  [[0, 81, 3], [4, 77, 2], [6, 81, 2], [8, 84, 6], [14, 81, 2]],
+  [[0, 79, 2], [2, 83, 2], [4, 86, 3], [8, 83, 2], [10, 79, 2], [12, 74, 4]],
+  [[0, 84, 6], [8, 79, 2], [10, 76, 2], [12, 72, 4]],
+]
+const podium: Song = {
+  bpm: 124,
+  bars: 4,
+  play(bar, step, t, L) {
+    const ch = P_CHORDS[bar % 4]
+    if (step % 4 === 0) kick(t)
+    if (step === 4 || step === 12) snare(t)
+    if (step % 2 === 1) hat(t, step === 15)
+    if ([0, 3, 6, 8, 10, 12, 14].includes(step)) bass(step === 6 || step === 14 ? ch.root + 12 : ch.root, t, L * 1.5)
+    if ([2, 6, 10, 14].includes(step)) ch.triad.forEach((n) => pluck(n, t, L * 1.1, 0.09))
+    if (step === 0) pad(ch.triad, t, L * 16)
+    for (const [s0, n, len] of P_HOOK[bar % 4]) if (s0 === step) pluck(n, t, L * len * 0.95, 0.24)
+  },
+}
+
+const SONGS = { lobby, question, podium }
 export type MusicName = keyof typeof SONGS
 
 let playing: { name: MusicName; timer: number; next: number; i: number } | null = null
