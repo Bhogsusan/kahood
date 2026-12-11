@@ -2,11 +2,14 @@ import { useCallback, useEffect, useState } from 'react'
 import type { Question, Quiz } from './types'
 import { newId } from './id'
 import { SAMPLE_QUIZ } from './sampleQuiz'
+import { CHRISTMAS_QUIZ } from './christmasQuiz'
 
 // Phase 1: quizzes live in this browser's localStorage, with JSON export/import for backup.
 // Phase 2 will add Firebase sync so quizzes follow you between devices.
 const KEY = 'kahood.quizzes.v1'
 const SEEDED = 'kahood.seeded.v1'
+// Built-in quizzes added after launch: each is added once per browser, even if the list already exists.
+const EXTRA_SEEDS = [{ key: 'kahood.seeded.christmas.v1', quiz: CHRISTMAS_QUIZ }]
 const EVENT = 'kahood:quizzes-changed'
 
 function read(): Quiz[] {
@@ -15,14 +18,26 @@ function read(): Quiz[] {
     if (!raw) {
       if (!localStorage.getItem(SEEDED)) {
         localStorage.setItem(SEEDED, '1')
-        const seeded = [structuredClone(SAMPLE_QUIZ)]
+        EXTRA_SEEDS.forEach((x) => localStorage.setItem(x.key, '1'))
+        const seeded = [...EXTRA_SEEDS.map((x) => structuredClone(x.quiz)), structuredClone(SAMPLE_QUIZ)]
         localStorage.setItem(KEY, JSON.stringify(seeded))
         return seeded
       }
       return []
     }
     const parsed = JSON.parse(raw)
-    return Array.isArray(parsed) ? parsed : []
+    const list: Quiz[] = Array.isArray(parsed) ? parsed : []
+    let added = false
+    for (const x of EXTRA_SEEDS) {
+      if (localStorage.getItem(x.key)) continue
+      localStorage.setItem(x.key, '1')
+      if (!list.some((q) => q.id === x.quiz.id)) {
+        list.unshift(structuredClone(x.quiz))
+        added = true
+      }
+    }
+    if (added) localStorage.setItem(KEY, JSON.stringify(list))
+    return list
   } catch {
     return []
   }

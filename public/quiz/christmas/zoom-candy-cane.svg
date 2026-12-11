@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" width="800" height="450">
+<defs>
+<pattern id="st" width="90" height="90" patternUnits="userSpaceOnUse" patternTransform="rotate(35)">
+<rect width="90" height="90" fill="#FFF8F0"/><rect width="40" height="90" fill="#D0141F"/><rect x="44" width="8" height="90" fill="#3FA34D"/></pattern>
+<linearGradient id="sh" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset=".35" stop-color="#fff" stop-opacity="0"/><stop offset=".8" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".35"/></linearGradient>
+<clipPath id="c"><rect width="800" height="450" rx="28"/></clipPath></defs>
+<g clip-path="url(#c)"><rect width="800" height="450" fill="#1B2350"/>
+<path d="M-40 330 C200 300 420 230 560 120 C640 55 700 -10 720 -60 L860 -20 C830 60 760 140 660 220 C500 345 260 420 -40 460 Z" fill="url(#st)"/>
+<path d="M-40 330 C200 300 420 230 560 120 C640 55 700 -10 720 -60 L860 -20 C830 60 760 140 660 220 C500 345 260 420 -40 460 Z" fill="url(#sh)"/>
+<circle cx="120" cy="80" r="5" fill="#fff" opacity=".5"/><circle cx="300" cy="60" r="3" fill="#fff" opacity=".5"/><circle cx="740" cy="360" r="4" fill="#fff" opacity=".5"/></g>
+<text x="400" y="430" font-size="30" font-weight="800" fill="#fff" text-anchor="middle" font-family="Arial, sans-serif" opacity=".85">🔍 zoomed in</text>
+</svg>
