@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" width="800" height="450">
+<defs><pattern id="p" width="80" height="80" patternUnits="userSpaceOnUse"><rect width="80" height="80" fill="#13854B"/><circle cx="20" cy="20" r="7" fill="#F7D46B"/><circle cx="60" cy="60" r="7" fill="#F7D46B"/></pattern>
+<linearGradient id="rb" x1="0" x2="1"><stop offset="0" stop-color="#9E0F1A"/><stop offset=".5" stop-color="#E11D2A"/><stop offset="1" stop-color="#9E0F1A"/></linearGradient>
+<linearGradient id="rbv" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9E0F1A"/><stop offset=".5" stop-color="#E11D2A"/><stop offset="1" stop-color="#9E0F1A"/></linearGradient>
+<clipPath id="c"><rect width="800" height="450" rx="28"/></clipPath></defs>
+<g clip-path="url(#c)"><rect width="800" height="450" fill="url(#p)"/>
+<rect x="340" y="-10" width="120" height="470" fill="url(#rb)"/>
+<rect x="-10" y="250" width="820" height="110" fill="url(#rbv)"/>
+<path d="M400 250 C300 120 170 150 200 230 C220 290 330 280 400 250 Z" fill="#E11D2A" stroke="#9E0F1A" stroke-width="8"/>
+<path d="M400 250 C500 120 630 150 600 230 C580 290 470 280 400 250 Z" fill="#E11D2A" stroke="#9E0F1A" stroke-width="8"/>
+<path d="M260 210 C300 200 350 220 390 245 M540 210 C500 200 450 220 410 245" stroke="#9E0F1A" stroke-width="6" fill="none" opacity=".6"/>
+<ellipse cx="400" cy="255" rx="44" ry="38" fill="#C8141F" stroke="#9E0F1A" stroke-width="8"/>
+</g><text x="770" y="40" font-size="28" font-weight="800" fill="#fff" text-anchor="end" font-family="Arial, sans-serif" opacity=".85">🔍 zoomed in</text></svg>
