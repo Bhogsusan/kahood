@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { Button, TopBar } from '../components/ui'
+import ClipField from '../components/ClipField'
 import { ANSWER_KINDS, ANSWER_META, AnswerIcon } from '../components/answers'
 import { newQuestion, quizStore, validateQuiz } from '../lib/quizStore'
 import { TIME_LIMITS, type Question, type Quiz } from '../lib/types'
@@ -171,6 +172,7 @@ export default function QuizEditor() {
             {current.imageUrl && (
               <img src={current.imageUrl} alt="" className="mx-auto mt-3 max-h-48 rounded-xl object-contain" />
             )}
+            <ClipField key={current.id} clip={current.video} onChange={(video) => updateQ({ video })} />
 
             <div className="mt-4 grid gap-3 sm:grid-cols-2">
               {current.answers.map((a, i) => {

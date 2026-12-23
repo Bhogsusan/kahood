@@ -4,6 +4,7 @@ import { newId } from './id'
 import { SAMPLE_QUIZ } from './sampleQuiz'
 import { CHRISTMAS_QUIZ } from './christmasQuiz'
 import { CHRISTMAS_QUIZ_2 } from './christmasQuiz2'
+import { BOLLYWOOD_SCENES_QUIZ, scenesOver, withoutScenes } from './bollywoodScenesQuiz'
 
 // Phase 1: quizzes live in this browser's localStorage, with JSON export/import for backup.
 // Phase 2 will add Firebase sync so quizzes follow you between devices.
@@ -13,6 +14,7 @@ const SEEDED = 'kahood.seeded.v1'
 const EXTRA_SEEDS = [
   { key: 'kahood.seeded.christmas.v1', quiz: CHRISTMAS_QUIZ },
   { key: 'kahood.seeded.christmas2.v1', quiz: CHRISTMAS_QUIZ_2 },
+  ...(scenesOver() ? [] : [{ key: 'kahood.seeded.bollywood-scenes.v1', quiz: BOLLYWOOD_SCENES_QUIZ }]),
 ]
 const EVENT = 'kahood:quizzes-changed'
 
@@ -40,8 +42,9 @@ function read(): Quiz[] {
         added = true
       }
     }
-    if (added) localStorage.setItem(KEY, JSON.stringify(list))
-    return list
+    const kept = scenesOver() ? withoutScenes(list) : list
+    if (added || kept !== list) localStorage.setItem(KEY, JSON.stringify(kept))
+    return kept
   } catch {
     return []
   }
@@ -155,6 +158,7 @@ export function validateQuiz(quiz: Quiz): string[] {
     const filled = q.answers.filter((a) => a.trim()).length
     if (filled < 2) issues.push(`Question ${n} needs at least 2 answers.`)
     if (!q.correct.some((c) => q.answers[c]?.trim())) issues.push(`Question ${n} needs a correct answer marked.`)
+    if (q.video && q.video.end <= q.video.start) issues.push(`Question ${n}: the video clip must end after it starts.`)
   })
   return issues
 }

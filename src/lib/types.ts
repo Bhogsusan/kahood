@@ -1,7 +1,12 @@
+/** Part of a YouTube video, in seconds. It streams from YouTube on the host screen. */
+export type Clip = { id: string; start: number; end: number }
+
 export type Question = {
   id: string
   text: string
   imageUrl?: string
+  /** shown instead of the image while people answer */
+  video?: Clip
   /** seconds */
   timeLimit: number
   /** 2–4 answers, in tile order: mountain, sun, moon, star */

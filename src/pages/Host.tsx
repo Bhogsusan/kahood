@@ -5,6 +5,7 @@ import Logo from '../components/Logo'
 import { Button } from '../components/ui'
 import { AnswerTile, FullScreenMessage, MuteButton, TimerBar, useCountdown, useCountUp } from '../components/game'
 import Confetti from '../components/Confetti'
+import ClipPlayer from '../components/ClipPlayer'
 import {
   endGame,
   kickPlayer,
@@ -27,6 +28,7 @@ export default function Host() {
   const { pin = '' } = useParams()
   const { loading, game, uid, error } = useGame(pin)
   const [quiz, setQuiz] = useState<Quiz | null | undefined>(undefined)
+  const [clipSlot, setClipSlot] = useState<HTMLElement | null>(null)
   const navigate = useNavigate()
 
   useEffect(() => {
@@ -36,16 +38,22 @@ export default function Host() {
   useHostEngine(pin, game, quiz ?? undefined)
 
   // Background music: upbeat while people join, tense while answering, quiet otherwise.
+  // Video clips have their own sound, so the music stays off for those questions.
   const status = game?.status
+  const index = game?.current?.index ?? 0
+  const hasClip = !!quiz?.questions[index]?.video
   useEffect(() => {
-    playMusic(status === 'lobby' ? 'lobby' : status === 'question' ? 'question' : null)
-  }, [status])
+    playMusic(status === 'lobby' ? 'lobby' : status === 'question' && !hasClip ? 'question' : null)
+  }, [status, hasClip])
   useEffect(() => () => playMusic(null), [])
 
   if (loading || quiz === undefined) return <FullScreenMessage title="Loading…" />
   if (error) return <FullScreenMessage title="Couldn't connect">{error}</FullScreenMessage>
   if (!game) return <FullScreenMessage title="This game has ended"><Link to="/quizzes" className="underline">Back to my quizzes</Link></FullScreenMessage>
   if (game.hostId !== uid || !quiz) return <FullScreenMessage title="Only the host can open this screen" />
+
+  // This question's clip, or the next one coming up, so the player can get it ready.
+  const clip = quiz.questions.slice(index).find((q) => q.video)?.video
 
   const finish = async () => {
     if (!confirm('End the game for everyone?')) return
@@ -66,12 +74,13 @@ export default function Host() {
       </header>
       <div className="flex flex-1 flex-col">
         {game.status === 'lobby' && <Lobby pin={pin} game={game} quiz={quiz} />}
-        {game.status === 'intro' && <Intro game={game} />}
-        {game.status === 'question' && <QuestionView pin={pin} game={game} quiz={quiz} />}
+        {game.status === 'intro' && <Intro game={game} quiz={quiz} clipSlot={setClipSlot} />}
+        {game.status === 'question' && <QuestionView pin={pin} game={game} quiz={quiz} clipSlot={setClipSlot} />}
         {game.status === 'reveal' && <Reveal pin={pin} game={game} />}
         {game.status === 'leaderboard' && <Leaderboard pin={pin} game={game} quiz={quiz} />}
         {game.status === 'podium' && <Podium game={game} quiz={quiz} onEnd={finish} />}
       </div>
+      {clip && <ClipPlayer clip={clip} slot={clipSlot} />}
     </div>
   )
 }
@@ -188,15 +197,22 @@ function Lobby({ pin, game, quiz }: { pin: string; game: Game; quiz: Quiz }) {
   )
 }
 
-function Intro({ game }: { game: Game }) {
+// Where a video clip goes: as big as fits with the title and the answers still on screen.
+const CLIP_SLOT = 'aspect-video w-[min(56vw,calc((100vh-420px)*16/9))] min-w-[min(360px,50vw)] rounded-2xl bg-black/40'
+type ClipSlotRef = (el: HTMLElement | null) => void
+
+function Intro({ game, quiz, clipSlot }: { game: Game; quiz: Quiz; clipSlot: ClipSlotRef }) {
   const cur = game.current!
+  const hasClip = !!quiz.questions[cur.index].video
   useEffect(() => {
     if (cur.index > 0) sfx.whoosh()
   }, [cur.index])
   return (
     <div className="flex flex-1 flex-col items-center justify-center gap-6 px-6 text-center">
       <p className="animate-[kh-rise_0.4s_ease-out] text-2xl font-bold text-sun">Question {cur.index + 1} of {game.total}</p>
-      <h1 className="max-w-4xl animate-[kh-pop_0.5s_ease-out] text-4xl font-extrabold sm:text-6xl">{cur.text}</h1>
+      <h1 className={`max-w-4xl animate-[kh-pop_0.5s_ease-out] font-extrabold ${hasClip ? 'text-3xl sm:text-4xl' : 'text-4xl sm:text-6xl'}`}>{cur.text}</h1>
+      {/* The clip already runs here, so it's in full swing when the answers open. */}
+      {hasClip && <div ref={clipSlot} className={CLIP_SLOT} />}
       <div className="h-3 w-64 overflow-hidden rounded-full bg-white/15">
         <div className="h-full origin-left animate-[kh-grow_3.5s_linear_forwards] rounded-full bg-sun" />
       </div>
@@ -204,8 +220,9 @@ function Intro({ game }: { game: Game }) {
   )
 }
 
-function QuestionView({ pin, game, quiz }: { pin: string; game: Game; quiz: Quiz }) {
+function QuestionView({ pin, game, quiz, clipSlot }: { pin: string; game: Game; quiz: Quiz; clipSlot: ClipSlotRef }) {
   const cur = game.current!
+  const hasClip = !!quiz.questions[cur.index].video
   const left = useCountdown(cur.startedAt, cur.timeLimit)
   const players = Object.keys(game.players ?? {})
   const answered = Object.keys(game.answers?.[cur.index] ?? {}).filter((id) => game.players?.[id]).length
@@ -234,7 +251,9 @@ function QuestionView({ pin, game, quiz }: { pin: string; game: Game; quiz: Quiz
         >
           {secs}
         </div>
-        {cur.imageUrl ? (
+        {hasClip ? (
+          <div ref={clipSlot} className={CLIP_SLOT} />
+        ) : cur.imageUrl ? (
           <img src={cur.imageUrl} alt="" className="max-h-[32vh] max-w-[50vw] animate-[kh-pop_0.4s_ease-out] rounded-2xl object-contain" />
         ) : (
           <div />
@@ -254,8 +273,8 @@ function QuestionView({ pin, game, quiz }: { pin: string; game: Game; quiz: Quiz
                 key={i}
                 index={i}
                 text={a}
-                big
-                className="animate-[kh-rise_0.4s_ease-out_both]"
+                big={!hasClip}
+                className={`animate-[kh-rise_0.4s_ease-out_both] ${hasClip ? '[&>span]:text-2xl' : ''}`}
                 style={{ animationDelay: `${i * 90}ms` }}
               />
             ),
