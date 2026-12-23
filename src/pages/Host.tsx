@@ -29,19 +29,22 @@ export default function Host() {
   const { loading, game, uid, error } = useGame(pin)
   const [quiz, setQuiz] = useState<Quiz | null | undefined>(undefined)
   const [clipSlot, setClipSlot] = useState<HTMLElement | null>(null)
+  const [clipOn, setClipOn] = useState(-1) // the last question whose clip got going (or was skipped)
+  const [warm, setWarm] = useState(false) // YouTube's player has been running once
   const navigate = useNavigate()
 
   useEffect(() => {
     loadHostQuiz(pin).then(setQuiz).catch(() => setQuiz(null))
   }, [pin])
 
-  useHostEngine(pin, game, quiz ?? undefined)
-
-  // Background music: upbeat while people join, tense while answering, quiet otherwise.
-  // Video clips have their own sound, so the music stays off for those questions.
   const status = game?.status
   const index = game?.current?.index ?? 0
   const hasClip = !!quiz?.questions[index]?.video
+  const waitForClip = hasClip && clipOn !== index
+  useHostEngine(pin, game, quiz ?? undefined, waitForClip)
+
+  // Background music: upbeat while people join, tense while answering, quiet otherwise.
+  // Video clips have their own sound, so the music stays off for those questions.
   useEffect(() => {
     playMusic(status === 'lobby' ? 'lobby' : status === 'question' && !hasClip ? 'question' : null)
   }, [status, hasClip])
@@ -52,8 +55,14 @@ export default function Host() {
   if (!game) return <FullScreenMessage title="This game has ended"><Link to="/quizzes" className="underline">Back to my quizzes</Link></FullScreenMessage>
   if (game.hostId !== uid || !quiz) return <FullScreenMessage title="Only the host can open this screen" />
 
-  // This question's clip, or the next one coming up, so the player can get it ready.
-  const clip = quiz.questions.slice(index).find((q) => q.video)?.video
+  // The clip to play now, or the next one to load. Loading starts as soon as the question before
+  // it is over, so the clip is ready by the time everyone has looked at the scoreboard.
+  const asking = status === 'intro' || status === 'question'
+  const clip = quiz.questions.slice(asking || status === 'lobby' ? index : index + 1).find((q) => q.video)?.video
+  // YouTube's player needs a few seconds the first time it runs, and may show an ad. That happens in
+  // the lobby, muted and on the opening of the video. It must be on screen: YouTube doesn't allow
+  // starting a hidden player.
+  const warmUp = !!clip && status === 'lobby' && !warm
 
   const finish = async () => {
     if (!confirm('End the game for everyone?')) return
@@ -73,20 +82,32 @@ export default function Host() {
         <Button variant="ghost" onClick={finish}>End game</Button>
       </header>
       <div className="flex flex-1 flex-col">
-        {game.status === 'lobby' && <Lobby pin={pin} game={game} quiz={quiz} />}
-        {game.status === 'intro' && <Intro game={game} quiz={quiz} clipSlot={setClipSlot} />}
+        {game.status === 'lobby' && <Lobby pin={pin} game={game} quiz={quiz} clipSlot={warmUp ? setClipSlot : undefined} />}
+        {game.status === 'intro' && (
+          <Intro game={game} quiz={quiz} clipSlot={setClipSlot} waiting={waitForClip} onSkipClip={() => setClipOn(index)} />
+        )}
         {game.status === 'question' && <QuestionView pin={pin} game={game} quiz={quiz} clipSlot={setClipSlot} />}
         {game.status === 'reveal' && <Reveal pin={pin} game={game} />}
         {game.status === 'leaderboard' && <Leaderboard pin={pin} game={game} quiz={quiz} />}
         {game.status === 'podium' && <Podium game={game} quiz={quiz} onEnd={finish} />}
       </div>
-      {clip && <ClipPlayer clip={clip} slot={clipSlot} />}
+      {clip && (
+        <ClipPlayer
+          clip={warmUp ? { id: clip.id, start: 0, end: 3 } : clip}
+          slot={asking || warmUp ? clipSlot : null}
+          silent={warmUp}
+          onStarted={() => (warmUp ? setWarm(true) : setClipOn(index))}
+        />
+      )}
     </div>
   )
 }
 
+/** The longest a question waits for its clip, so a bad connection can't hold up the game. */
+const CLIP_WAIT_MS = 20_000
+
 /** Moves the game along on its own: intro → answering, and answering → reveal when time is up or everyone answered. */
-function useHostEngine(pin: string, game: Game | null, quiz: Quiz | undefined) {
+function useHostEngine(pin: string, game: Game | null, quiz: Quiz | undefined, waitForClip: boolean) {
   const done = useRef(new Set<string>())
   const latest = useRef(game)
   latest.current = game
@@ -97,17 +118,20 @@ function useHostEngine(pin: string, game: Game | null, quiz: Quiz | undefined) {
   const playerCount = Object.keys(game?.players ?? {}).length
   const answerCount = index == null ? 0 : Object.keys(game?.answers?.[index] ?? {}).filter((id) => game?.players?.[id]).length
 
-  // intro → question
+  // intro → question. With a video clip, the answers only open once the clip is playing.
+  const intro = useRef({ index: -1, since: 0 })
   useEffect(() => {
-    if (status !== 'intro' || index == null) return
+    if (status !== 'intro' || index == null || !quiz) return
     const key = `open-${index}`
     if (done.current.has(key)) return
+    if (intro.current.index !== index) intro.current = { index, since: performance.now() }
+    const ms = intro.current.since + INTRO_MS + (waitForClip ? CLIP_WAIT_MS : 0) - performance.now()
     const t = setTimeout(() => {
       done.current.add(key)
       openAnswers(pin)
-    }, INTRO_MS)
+    }, Math.max(0, ms))
     return () => clearTimeout(t)
-  }, [status, index, pin])
+  }, [status, index, quiz, pin, waitForClip])
 
   // question → reveal
   useEffect(() => {
@@ -130,7 +154,7 @@ function useHostEngine(pin: string, game: Game | null, quiz: Quiz | undefined) {
   }, [status, index, startedAt, quiz, pin, playerCount, answerCount])
 }
 
-function Lobby({ pin, game, quiz }: { pin: string; game: Game; quiz: Quiz }) {
+function Lobby({ pin, game, quiz, clipSlot }: { pin: string; game: Game; quiz: Quiz; clipSlot?: ClipSlotRef }) {
   const players = Object.entries(game.players ?? {}).sort((a, b) => a[1].joinedAt - b[1].joinedAt)
   const joinUrl = `${location.origin}${location.pathname}#/join/${pin}`
   const [qr, setQr] = useState('')
@@ -149,7 +173,7 @@ function Lobby({ pin, game, quiz }: { pin: string; game: Game; quiz: Quiz }) {
   return (
     <div className="flex flex-1 flex-col items-center px-4 py-8">
       <h1 className="text-center text-2xl font-bold text-snow/80">{quiz.title}</h1>
-      <div className="mt-4 flex flex-col items-center gap-6 sm:flex-row">
+      <div className="mt-4 flex flex-col flex-wrap items-center justify-center gap-6 sm:flex-row">
         <div className="rounded-3xl bg-white px-8 py-5 text-center text-night shadow-2xl">
           <p className="font-bold text-night/60">
             Join at <span className="text-crimson">{(location.host + location.pathname).replace(/\/$/, '')}</span> with Game PIN
@@ -157,6 +181,13 @@ function Lobby({ pin, game, quiz }: { pin: string; game: Game; quiz: Quiz }) {
           <p className="text-6xl font-extrabold tracking-[0.15em] sm:text-7xl">{pin}</p>
         </div>
         {qr && <img src={qr} alt="QR code to join" className="h-40 w-40 rounded-2xl bg-white p-2 shadow-2xl" />}
+        {clipSlot && (
+          <div className="text-center">
+            <p className="mb-1 font-bold text-snow/70">🎬 Getting the videos ready…</p>
+            {/* YouTube asks for at least 200 × 200 pixels. */}
+            <div ref={clipSlot} className="aspect-video h-[200px] rounded-2xl bg-black/40" />
+          </div>
+        )}
       </div>
       {isLocalhost && (
         <p className="mt-3 max-w-md text-center text-sm text-sun">
@@ -201,9 +232,20 @@ function Lobby({ pin, game, quiz }: { pin: string; game: Game; quiz: Quiz }) {
 const CLIP_SLOT = 'aspect-video w-[min(56vw,calc((100vh-420px)*16/9))] min-w-[min(360px,50vw)] rounded-2xl bg-black/40'
 type ClipSlotRef = (el: HTMLElement | null) => void
 
-function Intro({ game, quiz, clipSlot }: { game: Game; quiz: Quiz; clipSlot: ClipSlotRef }) {
+function Intro({ game, quiz, clipSlot, waiting, onSkipClip }: {
+  game: Game
+  quiz: Quiz
+  clipSlot: ClipSlotRef
+  waiting: boolean
+  onSkipClip: () => void
+}) {
   const cur = game.current!
   const hasClip = !!quiz.questions[cur.index].video
+  const [late, setLate] = useState(false)
+  useEffect(() => {
+    const t = setTimeout(() => setLate(true), INTRO_MS + 300)
+    return () => clearTimeout(t)
+  }, [])
   useEffect(() => {
     if (cur.index > 0) sfx.whoosh()
   }, [cur.index])
@@ -213,9 +255,17 @@ function Intro({ game, quiz, clipSlot }: { game: Game; quiz: Quiz; clipSlot: Cli
       <h1 className={`max-w-4xl animate-[kh-pop_0.5s_ease-out] font-extrabold ${hasClip ? 'text-3xl sm:text-4xl' : 'text-4xl sm:text-6xl'}`}>{cur.text}</h1>
       {/* The clip already runs here, so it's in full swing when the answers open. */}
       {hasClip && <div ref={clipSlot} className={CLIP_SLOT} />}
-      <div className="h-3 w-64 overflow-hidden rounded-full bg-white/15">
-        <div className="h-full origin-left animate-[kh-grow_3.5s_linear_forwards] rounded-full bg-sun" />
-      </div>
+      {late && waiting ? (
+        // Leaves room above for the player's own "Click the video" hint.
+        <div className="mt-4 flex items-center gap-3 text-lg font-bold text-snow/80">
+          <span className="animate-pulse">Waiting for the video…</span>
+          <Button variant="ghost" onClick={onSkipClip}>Start without it</Button>
+        </div>
+      ) : (
+        <div className={`h-3 w-64 overflow-hidden rounded-full bg-white/15 ${hasClip ? 'my-4' : ''}`}>
+          <div className="h-full origin-left animate-[kh-grow_3.5s_linear_forwards] rounded-full bg-sun" />
+        </div>
+      )}
     </div>
   )
 }

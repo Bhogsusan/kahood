@@ -3,31 +3,49 @@ import { useMuted } from '../lib/sound'
 import type { Clip } from '../lib/types'
 import { loadYouTube, YT_BUFFERING, YT_CUED, YT_ENDED, YT_PAUSED, YT_PLAYING, type YTPlayer } from '../lib/youtube'
 
+// YouTube guesses the time up to 1 s ahead, so a clip only surely plays once it is past that.
+const SURELY_PLAYING = 1.2
+
 /**
  * The host screen's YouTube player. One player is kept for the whole game, so clips start
  * quickly and YouTube has fewer chances to show an ad.
  *
- * `clip` is the clip to get ready. `slot` is the element to show it over: while there is a slot
- * the clip plays on repeat, and without one the player is hidden and paused.
+ * `slot` is the element to show the clip over: while there is a slot the clip plays on repeat.
+ * Without one the player is hidden and paused, and loads `clip` ahead so that it can start at once.
+ * `onStarted` is called when the clip is really playing in its slot, or when it can't be played.
  */
-export default function ClipPlayer({ clip, slot }: { clip: Clip; slot: HTMLElement | null }) {
+export default function ClipPlayer({ clip, slot, silent = false, onStarted }: {
+  clip: Clip
+  slot: HTMLElement | null
+  silent?: boolean
+  onStarted: () => void
+}) {
   const box = useRef<HTMLDivElement>(null)
   const holder = useRef<HTMLDivElement>(null)
   const firstId = useRef(clip.id)
   const [player, setPlayer] = useState<YTPlayer | null>(null)
   const [failed, setFailed] = useState(false)
   const [blocked, setBlocked] = useState(false)
-  const muted = useMuted()
+  const muted = useMuted() || silent
   const { id, start, end } = clip
   const showing = !!slot
+  const latest = useRef({ showing, onStarted })
+  latest.current = { showing, onStarted }
 
-  // Line the next clip up while the player is still hidden.
+  // Line the clip up, normally while the player is still hidden.
   useEffect(() => {
     if (!player) return
     setFailed(false)
-    // Seeking only stays paused if the player is already paused; otherwise it would start playing.
-    if (player.getVideoData().video_id === id && player.getPlayerState() === YT_PAUSED) player.seekTo(start, true)
-    else player.cueVideoById({ videoId: id, startSeconds: start })
+    const running = [YT_PLAYING, YT_PAUSED, YT_BUFFERING].includes(player.getPlayerState())
+    if (running && player.getVideoData().video_id === id) {
+      // Moving a paused player loads the new part and stays paused; any other one would start playing.
+      player.pauseVideo()
+      player.seekTo(start, true)
+    } else if (latest.current.showing) {
+      player.loadVideoById({ videoId: id, startSeconds: start })
+    } else {
+      player.cueVideoById({ videoId: id, startSeconds: start })
+    }
   }, [player, id, start])
 
   useEffect(() => {
@@ -40,16 +58,27 @@ export default function ClipPlayer({ clip, slot }: { clip: Clip; slot: HTMLEleme
   useEffect(() => {
     if (!player || !showing) return
     player.playVideo()
+    const sure = start + Math.min(SURELY_PLAYING, (end - start) / 2)
+    let started = false
     let idle = 0
+    let retries = 3
     const t = setInterval(() => {
       const state = player.getPlayerState()
-      // After a page refresh (or in Safari) the browser wants a click on the video before it may
-      // play with sound. One click is enough for the whole game, as the player is never replaced.
-      // A blocked player falls back to "cued"; other states may just be a slow connection.
+      const time = player.getCurrentTime()
+      // Going by the clip's own time keeps an ad before it from counting as the clip.
+      if (!started && state === YT_PLAYING && time > sure && time < end + 1) {
+        started = true
+        latest.current.onStarted()
+      }
       idle = state === YT_PLAYING || state === YT_BUFFERING ? 0 : idle + 1
-      setBlocked(idle > (state === YT_CUED ? 10 : 40))
+      // YouTube ignores a play request that comes while it is still cueing the video, so ask again.
+      if (state === YT_CUED && idle % 5 === 0 && retries-- > 0) player.playVideo()
+      // Still cued? Then the browser wants a click on the video before it may play with sound. One
+      // click is enough for the whole game, as the player is never replaced. Any other state is
+      // mostly a slow connection or computer.
+      setBlocked(idle > (state === YT_CUED ? 20 : 120))
       // Keep `true` here: with `false` the picture can run on past the end of the clip.
-      if (state === YT_ENDED || (state === YT_PLAYING && player.getCurrentTime() >= end)) player.seekTo(start, true)
+      if (state === YT_ENDED || (state === YT_PLAYING && time >= end)) player.seekTo(start, true)
     }, 100)
     return () => {
       clearInterval(t)
@@ -57,6 +86,11 @@ export default function ClipPlayer({ clip, slot }: { clip: Clip; slot: HTMLEleme
       player.pauseVideo()
     }
   }, [player, showing, id, start, end])
+
+  // Nobody should wait for a clip that can't be played.
+  useEffect(() => {
+    if (failed && showing) latest.current.onStarted()
+  }, [failed, showing])
 
   // Keep the player exactly on top of its slot. Moving an iframe in the page would reload it.
   useEffect(() => {
