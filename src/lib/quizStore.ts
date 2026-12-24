@@ -5,6 +5,7 @@ import { SAMPLE_QUIZ } from './sampleQuiz'
 import { CHRISTMAS_QUIZ } from './christmasQuiz'
 import { CHRISTMAS_QUIZ_2 } from './christmasQuiz2'
 import { BOLLYWOOD_SCENES_QUIZ, scenesOver, withoutScenes } from './bollywoodScenesQuiz'
+import { MEGA_MIX_QUIZ } from './megaMixQuiz'
 
 // Phase 1: quizzes live in this browser's localStorage, with JSON export/import for backup.
 // Phase 2 will add Firebase sync so quizzes follow you between devices.
@@ -12,6 +13,7 @@ const KEY = 'kahood.quizzes.v1'
 const SEEDED = 'kahood.seeded.v1'
 // Built-in quizzes added after launch: each is added once per browser, even if the list already exists.
 const EXTRA_SEEDS = [
+  { key: 'kahood.seeded.mega-mix.v1', quiz: MEGA_MIX_QUIZ },
   { key: 'kahood.seeded.christmas.v1', quiz: CHRISTMAS_QUIZ },
   { key: 'kahood.seeded.christmas2.v1', quiz: CHRISTMAS_QUIZ_2 },
   ...(scenesOver() ? [] : [{ key: 'kahood.seeded.bollywood-scenes.v1', quiz: BOLLYWOOD_SCENES_QUIZ }]),
