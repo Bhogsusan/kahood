@@ -30,6 +30,8 @@ export default function Host() {
   const [quiz, setQuiz] = useState<Quiz | null | undefined>(undefined)
   const [clipSlot, setClipSlot] = useState<HTMLElement | null>(null)
   const [clipOn, setClipOn] = useState(-1) // the last question whose clip got going (or was skipped)
+  const [ad, setAd] = useState(false) // YouTube is showing an ad
+  const [adOn, setAdOn] = useState(-1) // the last question that had to wait for an ad
   const [warm, setWarm] = useState(false) // YouTube's player has been running once
   const navigate = useNavigate()
 
@@ -40,8 +42,11 @@ export default function Host() {
   const status = game?.status
   const index = game?.current?.index ?? 0
   const hasClip = !!quiz?.questions[index]?.video
-  const waitForClip = hasClip && clipOn !== index
-  useHostEngine(pin, game, quiz ?? undefined, waitForClip)
+  const clipWait = !hasClip || clipOn === index ? 0 : adOn === index ? AD_WAIT_MS : CLIP_WAIT_MS
+  useHostEngine(pin, game, quiz ?? undefined, clipWait)
+  useEffect(() => {
+    if (ad && status === 'intro') setAdOn(index)
+  }, [ad, status, index])
 
   // Background music: upbeat while people join, tense while answering, quiet otherwise.
   // Video clips have their own sound, so the music stays off for those questions.
@@ -63,6 +68,8 @@ export default function Host() {
   // the lobby, muted and on the opening of the video. It must be on screen: YouTube doesn't allow
   // starting a hidden player.
   const warmUp = !!clip && status === 'lobby' && !warm
+  // Loading a clip ahead can bring an ad as well. It then runs in a small box on the screen between.
+  const adSlot = ad ? setClipSlot : undefined
 
   const finish = async () => {
     if (!confirm('End the game for everyone?')) return
@@ -82,20 +89,23 @@ export default function Host() {
         <Button variant="ghost" onClick={finish}>End game</Button>
       </header>
       <div className="flex flex-1 flex-col">
-        {game.status === 'lobby' && <Lobby pin={pin} game={game} quiz={quiz} clipSlot={warmUp ? setClipSlot : undefined} />}
+        {game.status === 'lobby' && <Lobby pin={pin} game={game} quiz={quiz} clipSlot={warmUp ? setClipSlot : adSlot} />}
         {game.status === 'intro' && (
-          <Intro game={game} quiz={quiz} clipSlot={setClipSlot} waiting={waitForClip} onSkipClip={() => setClipOn(index)} />
+          <Intro game={game} quiz={quiz} clipSlot={setClipSlot} waiting={clipWait > 0} onSkipClip={() => setClipOn(index)} />
         )}
         {game.status === 'question' && <QuestionView pin={pin} game={game} quiz={quiz} clipSlot={setClipSlot} />}
-        {game.status === 'reveal' && <Reveal pin={pin} game={game} />}
-        {game.status === 'leaderboard' && <Leaderboard pin={pin} game={game} quiz={quiz} />}
+        {game.status === 'reveal' && <Reveal pin={pin} game={game} adSlot={adSlot} />}
+        {game.status === 'leaderboard' && <Leaderboard pin={pin} game={game} quiz={quiz} adSlot={adSlot} />}
         {game.status === 'podium' && <Podium game={game} quiz={quiz} onEnd={finish} />}
       </div>
       {clip && (
         <ClipPlayer
           clip={warmUp ? { id: clip.id, start: 0, end: 3 } : clip}
-          slot={asking || warmUp ? clipSlot : null}
-          silent={warmUp}
+          slot={asking || warmUp || ad ? clipSlot : null}
+          due={asking || warmUp}
+          silent={status === 'lobby'}
+          ad={ad}
+          onAd={setAd}
           onStarted={() => (warmUp ? setWarm(true) : setClipOn(index))}
         />
       )}
@@ -105,9 +115,11 @@ export default function Host() {
 
 /** The longest a question waits for its clip, so a bad connection can't hold up the game. */
 const CLIP_WAIT_MS = 20_000
+/** The same when an ad comes first. YouTube can show two in a row, which took almost 50 s in a test. */
+const AD_WAIT_MS = 60_000
 
 /** Moves the game along on its own: intro → answering, and answering → reveal when time is up or everyone answered. */
-function useHostEngine(pin: string, game: Game | null, quiz: Quiz | undefined, waitForClip: boolean) {
+function useHostEngine(pin: string, game: Game | null, quiz: Quiz | undefined, clipWait: number) {
   const done = useRef(new Set<string>())
   const latest = useRef(game)
   latest.current = game
@@ -125,13 +137,13 @@ function useHostEngine(pin: string, game: Game | null, quiz: Quiz | undefined, w
     const key = `open-${index}`
     if (done.current.has(key)) return
     if (intro.current.index !== index) intro.current = { index, since: performance.now() }
-    const ms = intro.current.since + INTRO_MS + (waitForClip ? CLIP_WAIT_MS : 0) - performance.now()
+    const ms = intro.current.since + INTRO_MS + clipWait - performance.now()
     const t = setTimeout(() => {
       done.current.add(key)
       openAnswers(pin)
     }, Math.max(0, ms))
     return () => clearTimeout(t)
-  }, [status, index, quiz, pin, waitForClip])
+  }, [status, index, quiz, pin, clipWait])
 
   // question → reveal
   useEffect(() => {
@@ -184,8 +196,7 @@ function Lobby({ pin, game, quiz, clipSlot }: { pin: string; game: Game; quiz: Q
         {clipSlot && (
           <div className="text-center">
             <p className="mb-1 font-bold text-snow/70">🎬 Getting the videos ready…</p>
-            {/* YouTube asks for at least 200 × 200 pixels. */}
-            <div ref={clipSlot} className="aspect-video h-[200px] rounded-2xl bg-black/40" />
+            <div ref={clipSlot} className={SMALL_SLOT} />
           </div>
         )}
       </div>
@@ -230,7 +241,18 @@ function Lobby({ pin, game, quiz, clipSlot }: { pin: string; game: Game; quiz: Q
 
 // Where a video clip goes: as big as fits with the title and the answers still on screen.
 const CLIP_SLOT = 'aspect-video w-[min(56vw,calc((100vh-420px)*16/9))] min-w-[min(360px,50vw)] rounded-2xl bg-black/40'
+// For ads and for getting the player ready. YouTube asks for at least 200 × 200 pixels.
+const SMALL_SLOT = 'aspect-video h-[200px] shrink-0 rounded-2xl bg-black/40'
 type ClipSlotRef = (el: HTMLElement | null) => void
+
+/** A question's picture. It only takes the height that is left, so the answers always stay on screen. */
+function Picture({ src, className }: { src: string; className: string }) {
+  return (
+    <div className="relative min-h-[120px] min-w-[200px] flex-1 self-stretch">
+      <img src={src} alt="" className={`absolute inset-0 m-auto rounded-2xl object-contain ${className}`} />
+    </div>
+  )
+}
 
 function Intro({ game, quiz, clipSlot, waiting, onSkipClip }: {
   game: Game
@@ -304,7 +326,7 @@ function QuestionView({ pin, game, quiz, clipSlot }: { pin: string; game: Game; 
         {hasClip ? (
           <div ref={clipSlot} className={CLIP_SLOT} />
         ) : cur.imageUrl ? (
-          <img src={cur.imageUrl} alt="" className="max-h-[32vh] max-w-[50vw] animate-[kh-pop_0.4s_ease-out] rounded-2xl object-contain" />
+          <Picture src={cur.imageUrl} className="max-h-[min(100%,32vh)] max-w-[50vw] animate-[kh-pop_0.4s_ease-out]" />
         ) : (
           <div />
         )}
@@ -334,7 +356,7 @@ function QuestionView({ pin, game, quiz, clipSlot }: { pin: string; game: Game; 
   )
 }
 
-function Reveal({ pin, game }: { pin: string; game: Game }) {
+function Reveal({ pin, game, adSlot }: { pin: string; game: Game; adSlot?: ClipSlotRef }) {
   const cur = game.current!
   const res = game.results?.[cur.index]
   const max = Math.max(1, ...(res?.counts ?? [0]))
@@ -353,7 +375,12 @@ function Reveal({ pin, game }: { pin: string; game: Game }) {
       <p className="text-center text-xl font-bold text-snow/80">
         {right} of {players} got it right{players > 0 && right === players ? ' — everyone! 🎉' : ''}
       </p>
-      {cur.imageUrl && <img src={cur.imageUrl} alt="" className="mx-auto max-h-[28vh] rounded-2xl object-contain" />}
+      {(cur.imageUrl || adSlot) && (
+        <div className="flex flex-1 flex-wrap items-center justify-center gap-4">
+          {cur.imageUrl && <Picture src={cur.imageUrl} className="max-h-[min(100%,28vh)] max-w-full" />}
+          {adSlot && <div ref={adSlot} className={`${SMALL_SLOT} mb-7`} />}
+        </div>
+      )}
       <div className="mt-auto grid gap-3 sm:grid-cols-2">
         {cur.answers.map((a, i) => {
           if (!a) return null
@@ -363,7 +390,7 @@ function Reveal({ pin, game }: { pin: string; game: Game }) {
               key={i}
               index={i}
               text={a}
-              big
+              big={!adSlot}
               count={res?.counts?.[i] ?? 0}
               maxCount={max}
               state={ok ? 'correct' : 'wrong'}
@@ -376,7 +403,7 @@ function Reveal({ pin, game }: { pin: string; game: Game }) {
   )
 }
 
-function Leaderboard({ pin, game, quiz }: { pin: string; game: Game; quiz: Quiz }) {
+function Leaderboard({ pin, game, quiz, adSlot }: { pin: string; game: Game; quiz: Quiz; adSlot?: ClipSlotRef }) {
   const ranked = useMemo(() => ranking(game), [game])
   const before = useMemo(() => previousRanks(game), [game])
   const top = ranked.slice(0, 5)
@@ -388,11 +415,14 @@ function Leaderboard({ pin, game, quiz }: { pin: string; game: Game; quiz: Quiz 
         <h1 className="text-4xl font-extrabold">Scoreboard</h1>
         <Button variant="sun" className="px-8 py-3 text-xl" onClick={() => showIntro(pin, quiz, next)}>Next</Button>
       </div>
-      <ol className="flex w-full max-w-3xl flex-col gap-3">
-        {top.map((p, i) => (
-          <ScoreRow key={p.id} rank={p.rank} name={p.name} score={p.score} gained={p.lastPoints} streak={p.streak} moved={(before[p.id] ?? p.rank) - p.rank} delay={i * 120} />
-        ))}
-      </ol>
+      <div className="flex w-full flex-col items-center justify-center gap-6 sm:flex-row sm:items-start">
+        <ol className="flex w-full max-w-3xl flex-col gap-3">
+          {top.map((p, i) => (
+            <ScoreRow key={p.id} rank={p.rank} name={p.name} score={p.score} gained={p.lastPoints} streak={p.streak} moved={(before[p.id] ?? p.rank) - p.rank} delay={i * 120} />
+          ))}
+        </ol>
+        {adSlot && <div ref={adSlot} className={`${SMALL_SLOT} mb-7`} />}
+      </div>
       {ranked.length > 5 && <p className="text-snow/60">+ {ranked.length - 5} more players</p>}
     </div>
   )

@@ -45,7 +45,7 @@ Host: **Host or create a quiz → Host** on a quiz → share the PIN / QR → **
 
 Players: open the site, enter the PIN and a nickname, and tap answers on their phone.
 
-Video clips: in the quiz editor, paste a YouTube link into a question and choose which part to play. The clip plays on the host screen, straight from YouTube, so the host needs internet. Clips are loaded ahead, and the answers only open once the clip is playing (or after about 20 seconds). If it doesn't start by itself, click the video once.
+Video clips: in the quiz editor, paste a YouTube link into a question and choose which part to play. The clip plays on the host screen, straight from YouTube, so the host needs internet. Clips are loaded ahead, and the answers only open once the clip is playing (or after about 20 seconds, or a minute if YouTube shows an ad first). When an ad shows up, press Skip on it as soon as you can. If a clip doesn't start by itself, click the video once.
 
 Move a quiz to another device: **🔗 Share** on the quiz gives a 6-letter code → on the other device **Get by code**.
 

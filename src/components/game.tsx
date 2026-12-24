@@ -64,7 +64,7 @@ export function AnswerTile({
       style={style}
       className={`${className} relative flex items-center gap-3 overflow-hidden rounded-2xl text-left text-white shadow-[0_6px_0_rgba(0,0,0,0.25)] transition ${
         ANSWER_META[kind].bg
-      } ${big ? 'min-h-28 p-4 sm:min-h-36' : 'min-h-20 p-3'} ${dim ? 'opacity-35' : ''} ${
+      } ${big ? 'min-h-28 p-4 sm:min-h-[min(9rem,16vh)]' : 'min-h-20 p-3'} ${dim ? 'opacity-35' : ''} ${
         state === 'correct' ? 'ring-4 ring-white' : ''
       } ${state === 'picked' ? 'ring-4 ring-sun' : ''} ${onClick ? 'active:translate-y-1 active:shadow-none' : ''}`}
     >
